@@ -37,6 +37,19 @@ jobs:
         run: |
           docker compose exec -T task-service pytest
 
+
+
+      - name: Scan Docker image with Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: task-service:latest
+          format: table
+          exit-code: "1"
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+
+
+          
       - name: Stop Docker Compose
         if: always()
         run: docker compose down
