@@ -47,9 +47,12 @@ jobs:
           exit-code: "1"
           severity: CRITICAL,HIGH
           ignore-unfixed: true
+      - name: removing trivy cache
+        run: rm -f trivy_envs.txt
 
 
-          
+
+
       - name: Stop Docker Compose
         if: always()
         run: docker compose down
