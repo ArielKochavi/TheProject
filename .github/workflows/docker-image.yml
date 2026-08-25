@@ -17,8 +17,14 @@ jobs:
       - name: Build Docker image
         run: docker compose build
 
+
+      
+
+
       - name: Start Docker Compose
         run: docker compose up -d
+
+      
 
       - name: Check API health
         run: |
@@ -29,6 +35,12 @@ jobs:
         run: |
           docker compose exec -T task-service pytest -v
 
+
+      - name: Check Docker images
+        run: docker images
+
+
+        
       - name: Scan Docker image with Trivy
         uses: aquasecurity/trivy-action@master
         with:
