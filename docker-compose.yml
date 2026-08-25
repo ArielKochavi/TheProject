@@ -1,7 +1,7 @@
 services:
   task-service:
     image: task-service:latest
-    build: ./taskservice
+    build: ./TaskService
     environment:
       MONGO_URL: mongodb://mongo:27017
     ports:
