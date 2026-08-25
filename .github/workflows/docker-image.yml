@@ -1,0 +1,42 @@
+name: Docker Image CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Docker image
+        run: docker compose build
+
+
+  test:
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Docker Compose
+        run: docker compose up -d
+
+      - name: Check API health
+        run: |
+          sleep 5
+          curl http://localhost:8000/health
+
+      - name: Run pytest
+        run: |
+          docker compose exec -T task-service pytest
+
+      - name: Stop Docker Compose
+        if: always()
+        run: docker compose down
