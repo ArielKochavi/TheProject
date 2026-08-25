@@ -8,11 +8,9 @@ on:
 
 jobs:
   build-test-scan:
-
     runs-on: ubuntu-latest
 
     steps:
-
       - name: Checkout code
         uses: actions/checkout@v4
 
@@ -39,7 +37,6 @@ jobs:
           exit-code: "1"
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-        run: rm -f trivy_envs.txt
 
       - name: Stop Docker Compose
         if: always()
