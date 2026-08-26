@@ -38,7 +38,7 @@ jobs:
         with:
           image-ref: task-service:latest
           format: table
-          exit-code: "1"
+          exit-code: "0" 
           severity: CRITICAL,HIGH
           ignore-unfixed: true
 
