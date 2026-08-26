@@ -60,13 +60,16 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short
 
       - name: Build and push Docker image
         if: github.event_name == 'push'
         uses: docker/build-push-action@v6
         with:
-          context: ./TaskService
-          file: ./TaskService/Dockerfile
+          context: ./taskservice
+          file: ./taskservice/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
