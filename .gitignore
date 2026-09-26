@@ -30,4 +30,4 @@ data/
 
 #trivy
 
-.trivy-report.json
+trivy-report.json
