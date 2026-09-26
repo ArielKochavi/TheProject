@@ -1,11 +1,64 @@
-# The Docker image that will be used to build your app
-image: registry.gitlab.com/arielkochavii/theproject:latest
-create-pages:
-  pages:
-    # The folder that contains the files to be exposed at the Page URL
-    publish: public
+# Docker Image CI (GitLab equivalent of the GitHub Actions workflow)
+
+# Run on pushes to main and on merge requests targeting main
+workflow:
   rules:
-    # This ensures that only pushes to the default branch will trigger
-    # a pages deploy
-    - if: $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH
-     
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"
+
+stages:
+  - build-test-scan
+
+build-test-scan:
+  stage: build-test-scan
+  image: docker:27
+  services:
+    - docker:27-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_TLS_VERIFY: 1
+    DOCKER_CERT_PATH: "/certs/client"
+    # Ports published by compose live on the dind service, not localhost
+    API_URL: http://docker:8000
+  before_script:
+    - apk add --no-cache curl
+    - curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+  script:
+    # Build Docker image
+    - docker compose build
+
+    # Start Docker Compose
+    - docker compose up -d
+
+    # Check API health
+    - sleep 5
+    - curl --fail "$API_URL/health"
+
+    # Run pytest
+    - docker compose exec -T task-service pytest -v
+
+    # Scan Docker image with Trivy
+    - trivy image --format table --exit-code 0 --severity CRITICAL,HIGH --ignore-unfixed task-service:latest
+
+    # Stop Docker Compose
+    - docker compose down -v
+
+    # Log in, tag and push to the GitLab Container Registry (push events only)
+    - |
+      if [ "$CI_PIPELINE_SOURCE" = "push" ]; then
+        echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+        docker build \
+          --label org.opencontainers.image.source="$CI_PROJECT_URL" \
+          --label org.opencontainers.image.revision="$CI_COMMIT_SHA" \
+          --label org.opencontainers.image.created="$CI_PIPELINE_CREATED_AT" \
+          --label org.opencontainers.image.title="$CI_PROJECT_NAME" \
+          -t "$CI_REGISTRY_IMAGE:latest" \
+          -t "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA" \
+          -f ./TaskService/Dockerfile ./TaskService
+        docker push "$CI_REGISTRY_IMAGE:latest"
+        docker push "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
+      fi
+  after_script:
+    # Always stop Docker Compose, even if a step failed
+    - docker compose down -v || true
