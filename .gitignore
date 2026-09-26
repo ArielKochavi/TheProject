@@ -27,3 +27,7 @@ Thumbs.db
 
 # MongoDB data (if ever created locally)
 data/
+
+#trivy
+
+.trivy-report.json

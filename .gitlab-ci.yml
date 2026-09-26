@@ -84,6 +84,8 @@ scan:
     TRIVY_USERNAME: $CI_REGISTRY_USER
     TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
   script:
+    - trivy image --format json --output trivy-report.json "$CANDIDATE_IMAGE"
+
     - trivy image --format table --exit-code 1 --severity CRITICAL,HIGH --ignorefile .trivyignore --ignore-unfixed "$CANDIDATE_IMAGE"
   artifacts:
     when: always
