@@ -1,4 +1,9 @@
-# Docker Image CI (GitLab equivalent of the GitHub Actions workflow)
+# Pipeline: build -> test -> scan -> publish
+#
+# The build job builds the image once and pushes it to the registry as a
+# "candidate" ($CI_REGISTRY_IMAGE/candidate:<commit sha>). The later jobs pull
+# that exact image, so the image that is published is the one that was tested
+# and scanned.
 
 # Run on pushes to main and on merge requests targeting main
 workflow:
@@ -7,10 +12,16 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"
 
 stages:
-  - build-test-scan
+  - build
+  - test
+  - scan
+  - publish
 
-build-test-scan:
-  stage: build-test-scan
+variables:
+  CANDIDATE_IMAGE: $CI_REGISTRY_IMAGE/candidate:$CI_COMMIT_SHA
+
+# Shared setup for every job that needs a Docker daemon
+.docker:
   image: docker:27
   services:
     - docker:27-dind
@@ -19,46 +30,72 @@ build-test-scan:
     DOCKER_TLS_CERTDIR: "/certs"
     DOCKER_TLS_VERIFY: 1
     DOCKER_CERT_PATH: "/certs/client"
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+
+
+build:
+  extends: .docker
+  stage: build
+  script:
+    - |
+      docker build \
+        --label org.opencontainers.image.source="$CI_PROJECT_URL" \
+        --label org.opencontainers.image.revision="$CI_COMMIT_SHA" \
+        --label org.opencontainers.image.created="$CI_PIPELINE_CREATED_AT" \
+        --label org.opencontainers.image.title="$CI_PROJECT_NAME" \
+        -t "$CANDIDATE_IMAGE" \
+        ./TaskService
+    - docker push "$CANDIDATE_IMAGE"
+
+
+test:
+  extends: .docker
+  stage: test
+  variables:
     # Ports published by compose live on the dind service, not localhost
     API_URL: http://docker:8000
-  before_script:
-    - apk add --no-cache curl
-    - curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
   script:
-    # Build Docker image
-    - docker compose build
+    # Run the candidate image under the name docker-compose.yml expects
+    - docker pull "$CANDIDATE_IMAGE"
+    - docker tag "$CANDIDATE_IMAGE" task-service:latest
 
-    # Start Docker Compose
-    - docker compose up -d
+    # Start Docker Compose without rebuilding
+    - docker compose up -d --no-build
 
     # Check API health
     - sleep 5
-    - curl --fail "$API_URL/health"
+    - wget -qO- "$API_URL/health"
 
     # Run pytest
     - docker compose exec -T task-service pytest -v
-
-    # Scan Docker image with Trivy
-    - trivy image --format table --exit-code 0 --severity CRITICAL,HIGH --ignore-unfixed task-service:latest
-
-    # Stop Docker Compose
-    - docker compose down -v
-
-    # Log in, tag and push to the GitLab Container Registry (push events only)
-    - |
-      if [ "$CI_PIPELINE_SOURCE" = "push" ]; then
-        echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
-        docker build \
-          --label org.opencontainers.image.source="$CI_PROJECT_URL" \
-          --label org.opencontainers.image.revision="$CI_COMMIT_SHA" \
-          --label org.opencontainers.image.created="$CI_PIPELINE_CREATED_AT" \
-          --label org.opencontainers.image.title="$CI_PROJECT_NAME" \
-          -t "$CI_REGISTRY_IMAGE:latest" \
-          -t "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA" \
-          -f ./TaskService/Dockerfile ./TaskService
-        docker push "$CI_REGISTRY_IMAGE:latest"
-        docker push "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
-      fi
   after_script:
     # Always stop Docker Compose, even if a step failed
     - docker compose down -v || true
+
+
+scan:
+  stage: scan
+  image:
+    name: aquasec/trivy:latest
+    entrypoint: [""]
+  variables:
+    # Lets Trivy pull the candidate image from the private registry
+    TRIVY_USERNAME: $CI_REGISTRY_USER
+    TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+  script:
+    - trivy image --format table --exit-code 0 --severity CRITICAL,HIGH --ignore-unfixed "$CANDIDATE_IMAGE"
+
+
+publish:
+  extends: .docker
+  stage: publish
+  rules:
+    # Push events only, never merge requests
+    - if: $CI_PIPELINE_SOURCE == "push"
+  script:
+    - docker pull "$CANDIDATE_IMAGE"
+    - docker tag "$CANDIDATE_IMAGE" "$CI_REGISTRY_IMAGE:latest"
+    - docker tag "$CANDIDATE_IMAGE" "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE:latest"
+    - docker push "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
