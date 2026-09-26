@@ -60,5 +60,4 @@ build-test-scan:
         docker push "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
       fi
   after_script:
-    # Always stop Docker Compose, even if a step failed
     - docker compose down -v || true
