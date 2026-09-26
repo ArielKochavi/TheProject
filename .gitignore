@@ -8,6 +8,8 @@ venv/
 .venv/
 env/
 
+.github/workflows/
+
 # Environment variables / secrets
 .env
 .env.*

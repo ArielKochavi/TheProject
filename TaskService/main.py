@@ -16,6 +16,13 @@ class Task(BaseModel):
     description: str
 
 
+def to_object_id(task_id: str):
+    if not ObjectId.is_valid(task_id):
+        raise HTTPException(status_code=400, detail="Invalid task id")
+
+    return ObjectId(task_id)
+
+
 
 @app.get("/health")
 def health():
@@ -33,6 +40,7 @@ def create_task(task: Task):
     result = tasks_collection.insert_one(new_task)
 
     new_task["id"] = str(result.inserted_id)
+    del new_task["_id"]
 
     return new_task
 
@@ -53,7 +61,7 @@ def list_tasks():
 def get_task(task_id: str):
 
     task = tasks_collection.find_one(
-        {"_id": ObjectId(task_id)}
+        {"_id": to_object_id(task_id)}
     )
 
     if task is None:
@@ -68,7 +76,7 @@ def get_task(task_id: str):
 def update_task(task_id: str, updated_task: Task):
 
     result = tasks_collection.update_one(
-        {"_id": ObjectId(task_id)},
+        {"_id": to_object_id(task_id)},
         {
             "$set": {
                 "title": updated_task.title,
@@ -81,7 +89,7 @@ def update_task(task_id: str, updated_task: Task):
         raise HTTPException(status_code=404, detail="Task not found")
 
     updated = tasks_collection.find_one(
-        {"_id": ObjectId(task_id)}
+        {"_id": to_object_id(task_id)}
     )
 
     updated["id"] = str(updated["_id"])
@@ -94,7 +102,7 @@ def update_task(task_id: str, updated_task: Task):
 def delete_task(task_id: str):
 
     result = tasks_collection.delete_one(
-        {"_id": ObjectId(task_id)}
+        {"_id": to_object_id(task_id)}
     )
 
     if result.deleted_count == 0:

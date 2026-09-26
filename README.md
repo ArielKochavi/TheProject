@@ -1,93 +1,248 @@
-# TheProject
+<div align="center">
 
+# 📝 Task Service
 
+**A lightweight REST API for managing tasks, built with FastAPI and MongoDB, containerized with Docker.**
 
-## Getting started
+[![pipeline status](https://gitlab.com/ArielKochavii/theproject/badges/main/pipeline.svg)](https://gitlab.com/ArielKochavii/theproject/-/commits/main)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+![Trivy](https://img.shields.io/badge/Scanned%20with-Trivy-1904DA?logo=aqua&logoColor=white)
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+</div>
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+---
 
-## Add your files
+## 📖 Table of Contents
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+- [Overview](#-overview)
+- [Architecture](#-architecture)
+- [Project Structure](#-project-structure)
+- [Getting Started](#-getting-started)
+- [API Reference](#-api-reference)
+- [Running Tests](#-running-tests)
+- [CI/CD Pipeline](#-cicd-pipeline)
+- [Configuration](#%EF%B8%8F-configuration)
+
+---
+
+## ✨ Overview
+
+Task Service is a simple CRUD microservice. You can create, read, update, and delete tasks, and each task is stored in MongoDB.
+
+**Features**
+
+- ⚡ **FastAPI**: fast, typed endpoints with auto-generated interactive docs
+- 🍃 **MongoDB** for persistent storage, backed by a Docker volume
+- 🐳 **Docker Compose**: brings up the whole stack with a single command
+- ❤️ **Health check endpoint** for monitoring and CI
+- 🔒 **Trivy security scanning** of the Docker image on every pipeline
+- 🚀 **Automatic publishing** to the GitLab Container Registry on every push to `main`
+
+---
+
+## 🏗 Architecture
+
+```mermaid
+flowchart LR
+    Client([👤 Client]) -->|HTTP :8000| API[⚡ task-service<br/>FastAPI + Uvicorn]
+    API -->|pymongo :27017| DB[(🍃 mongo<br/>task_database.tasks)]
+    DB --- Vol[[💾 mongo_data volume]]
+```
+
+---
+
+## 📂 Project Structure
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/ArielKochavii/theproject.git
-git branch -M main
-git push -uf origin main
+TheProject/
+├── .gitlab-ci.yml          # CI/CD: build → test → scan → publish
+├── docker-compose.yml      # task-service + mongo stack
+├── README.md
+└── TaskService/
+    ├── Dockerfile          # python:3.12-slim image running uvicorn
+    ├── .dockerignore
+    ├── requirements.txt    # fastapi, pydantic, pymongo, uvicorn, pytest, httpx
+    ├── main.py             # API routes and MongoDB connection
+    └── tests/
+        └── test_api.py     # pytest suite
 ```
 
-## Integrate with your tools
+---
 
-* [Set up project integrations](https://gitlab.com/ArielKochavii/theproject/-/settings/integrations)
+## 🚀 Getting Started
 
-## Collaborate with your team
+### Prerequisites
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+- [Docker](https://docs.docker.com/get-docker/) with Docker Compose v2
 
-## Test and Deploy
+### Run the stack
 
-Use the built-in continuous integration in GitLab.
+```bash
+# Clone the repository
+git clone https://gitlab.com/ArielKochavii/theproject.git
+cd theproject
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+# Build and start the containers
+docker compose up -d --build
 
-***
+# Verify it's alive
+curl http://localhost:8000/health
+# → {"status":"ok"}
+```
 
-# Editing this README
+Open the interactive API docs at **http://localhost:8000/docs** 🎉
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+### Stop the stack
 
-## Suggestions for a good README
+```bash
+docker compose down        # stop containers
+docker compose down -v     # stop containers and delete MongoDB data
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+---
 
-## Name
-Choose a self-explaining name for your project.
+## 📡 API Reference
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+| Method | Endpoint | Description | Success response |
+|:------:|----------|-------------|------------------|
+| ![GET](https://img.shields.io/badge/GET-2E7D32) | `/health` | Service health check | `{"status": "ok"}` |
+| ![POST](https://img.shields.io/badge/POST-1565C0) | `/tasks` | Create a new task | The created task with its `id` |
+| ![GET](https://img.shields.io/badge/GET-2E7D32) | `/tasks` | List all tasks | `{"tasks": [...]}` |
+| ![GET](https://img.shields.io/badge/GET-2E7D32) | `/tasks/{task_id}` | Get a single task | The task |
+| ![PUT](https://img.shields.io/badge/PUT-EF6C00) | `/tasks/{task_id}` | Update a task | The updated task |
+| ![DELETE](https://img.shields.io/badge/DELETE-C62828) | `/tasks/{task_id}` | Delete a task | Confirmation message |
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+Endpoints that take a `{task_id}` return **`400 Invalid task id`** when the ID isn't a valid MongoDB ObjectId, and **`404 Task not found`** when the task doesn't exist.
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+### Task model
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+```json
+{
+  "title": "string",
+  "description": "string"
+}
+```
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+### Examples
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+<details>
+<summary><b>Create a task</b></summary>
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+```bash
+curl -X POST http://localhost:8000/tasks \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Write README", "description": "Make it beautiful"}'
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+```json
+{
+  "title": "Write README",
+  "description": "Make it beautiful",
+  "id": "66f5a1c2e4b0a1b2c3d4e5f6"
+}
+```
+</details>
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+<details>
+<summary><b>List all tasks</b></summary>
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+```bash
+curl http://localhost:8000/tasks
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+```json
+{
+  "tasks": [
+    { "title": "Write README", "description": "Make it beautiful", "id": "66f5a1c2e4b0a1b2c3d4e5f6" }
+  ]
+}
+```
+</details>
 
-## License
-For open source projects, say how it is licensed.
+<details>
+<summary><b>Update a task</b></summary>
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```bash
+curl -X PUT http://localhost:8000/tasks/66f5a1c2e4b0a1b2c3d4e5f6 \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Write README", "description": "Done ✅"}'
+```
+</details>
+
+<details>
+<summary><b>Delete a task</b></summary>
+
+```bash
+curl -X DELETE http://localhost:8000/tasks/66f5a1c2e4b0a1b2c3d4e5f6
+```
+
+```json
+{
+  "message": "Task deleted successfully",
+  "task_id": "66f5a1c2e4b0a1b2c3d4e5f6"
+}
+```
+</details>
+
+---
+
+## 🧪 Running Tests
+
+The tests use `pytest` with FastAPI's `TestClient` and cover the health check, every CRUD endpoint, validation errors, and 400/404 handling. They talk to the real MongoDB container (each test cleans up the tasks it creates), so run them inside the service container:
+
+```bash
+docker compose up -d
+docker compose exec -T task-service pytest -v
+```
+
+---
+
+## 🔄 CI/CD Pipeline
+
+The GitLab pipeline (`.gitlab-ci.yml`) runs on **every push to `main`** and on **every merge request targeting `main`**.
+
+```mermaid
+flowchart LR
+    A[🔨 Build<br/>docker compose build] --> B[▶️ Start<br/>docker compose up]
+    B --> C[❤️ Health check<br/>/health]
+    C --> D[🧪 Tests<br/>pytest]
+    D --> E[🔒 Trivy scan<br/>CRITICAL, HIGH]
+    E --> F{Push to main?}
+    F -->|yes| G[📦 Publish to<br/>GitLab Registry]
+    F -->|no, MR| H[✅ Done]
+```
+
+On a push to `main`, the image is published to the project's Container Registry with two tags:
+
+| Tag | Example |
+|-----|---------|
+| `latest` | `registry.gitlab.com/arielkochavii/theproject:latest` |
+| `sha-<short-sha>` | `registry.gitlab.com/arielkochavii/theproject:sha-9b781db0` |
+
+```bash
+docker pull registry.gitlab.com/arielkochavii/theproject:latest
+```
+
+---
+
+## ⚙️ Configuration
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MONGO_URL` | `mongodb://localhost:27017` | MongoDB connection string. Docker Compose sets it to `mongodb://mongo:27017`. |
+
+| Port | Service |
+|------|---------|
+| `8000` | Task Service API |
+| `27017` | MongoDB |
+
+---
+
+<div align="center">
+
+Made with ❤️ by **Ariel Kochavi**
+
+</div>
