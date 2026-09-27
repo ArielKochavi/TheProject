@@ -1,0 +1,24 @@
+hpa:
+  minReplicas: 2
+  maxReplicas: 5
+
+namespace:
+  name: task-service
+
+ingress:
+  enabled: true
+  className: nginx
+  host: task-service.local
+
+image:
+  repository: registry.gitlab.com/arielkochavii/theproject
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8000
+
+mongo:
+  image: mongo:7.0
+  storage: 5Gi

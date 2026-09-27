@@ -30,18 +30,28 @@
 
 ## ✨ Overview
 
-Task Service is a simple CRUD microservice. You can create, read, update, and delete tasks, and each task is stored in MongoDB.
+This project is a small but practical DevOps portfolio project: a FastAPI task service backed by MongoDB, deployed both with Docker Compose and with Kubernetes manifests for local Minikube testing.
+
+It demonstrates the key pieces of a modern SRE/DevOps workflow:
+
+- containerized application deployment
+- persistent storage for stateful services
+- service discovery and networking inside a cluster
+- autoscaling with HPA
+- health checking and basic monitoring signals
+- CI/CD automation with GitLab
 
 **Features**
 
-- ⚡ **FastAPI**: fast, typed endpoints with auto-generated interactive docs
-- 🍃 **MongoDB** for persistent storage, backed by a Docker volume or Kubernetes PVC
-- 🐳 **Docker Compose**: brings up the stack locally with a single command
-- ☸️ **Kubernetes manifests** for namespace, persistent storage, MongoDB, app deployment, service discovery, and HPA
-- 🧪 **Minikube-ready deployment flow** for local cluster testing and SRE demos
-- ❤️ **Health check endpoint** for monitoring and CI
-- 🔒 **Trivy security scanning** of the Docker image on every pipeline
-- 🚀 **Automatic publishing** to the GitLab Container Registry on every push to `main`
+- ⚡ **FastAPI** REST API with CRUD logic
+- 🍃 **MongoDB** persistence with a Docker volume or Kubernetes PVC
+- 🐳 **Docker Compose** for local development and testing
+- ☸️ **Helm chart** for Kubernetes deployment with namespace, service exposure, autoscaling, and ingress
+- 🧪 **Minikube-ready deployment flow** for local cluster validation
+- 🌐 **Ingress** for HTTP routing and external access inside the cluster
+- ❤️ **Health endpoint** for service checks and automation
+- 🔒 **Trivy security scanning** in the CI pipeline
+- 🚀 **Container publishing** to the GitLab registry on `main`
 
 ---
 
@@ -49,9 +59,11 @@ Task Service is a simple CRUD microservice. You can create, read, update, and de
 
 ```mermaid
 flowchart LR
-    Client([👤 Client]) -->|HTTP :8000| API[⚡ task-service<br/>FastAPI + Uvicorn]
-    API -->|pymongo :27017| DB[(🍃 mongo<br/>task_database.tasks)]
-    DB --- Vol[[💾 mongo_data volume]]
+    Browser([🌐 Browser]) -->|HTTP| Ingress[Ingress<br/>task-service.local]
+    Ingress --> Service[Service<br/>app:8000]
+    Service --> API[⚡ FastAPI<br/>task-service]
+    API -->|pymongo :27017| DB[(🍃 MongoDB<br/>task_database.tasks)]
+    DB --- Vol[[💾 PVC /data/db]]
 ```
 
 ---
@@ -61,15 +73,19 @@ flowchart LR
 ```
 TheProject/
 ├── .gitlab-ci.yml          # CI/CD: build → test → scan → publish
-├── docker-compose.yml      # task-service + mongo stack
-├── k8s/                    # Kubernetes manifests for local cluster deployment
-│   ├── namespace.yaml
-│   ├── pvc.yaml
-│   ├── mongo-service.yaml
-│   ├── mongo-deployment.yaml
-│   ├── app-service.yaml
-│   ├── app-deployment.yaml
-│   └── HPA.yaml
+├── docker-compose.yml      # local Docker Compose stack
+├── task-service/           # Helm chart for Kubernetes deployment
+│   ├── Chart.yaml
+│   ├── values.yaml
+│   └── templates/
+│       ├── namespace.yaml
+│       ├── pvc.yaml
+│       ├── mongo-service.yaml
+│       ├── mongo-deployment.yaml
+│       ├── app-service.yaml
+│       ├── app-deployment.yaml
+│       ├── HPA.yaml
+│       └── ingress.yaml
 ├── README.md
 └── TaskService/
     ├── Dockerfile          # python:3.12-slim image running uvicorn
@@ -90,40 +106,45 @@ TheProject/
 - [Minikube](https://minikube.sigs.k8s.io/docs/start/) for local Kubernetes testing
 - [kubectl](https://kubernetes.io/docs/tasks/tools/) for interacting with the cluster
 
-### Run the stack with Docker Compose
+### Run with Docker Compose
 
 ```bash
-# Clone the repository
 git clone https://gitlab.com/ArielKochavii/theproject.git
 cd theproject
 
-# Build and start the containers
 docker compose up -d --build
-
-# Verify it's alive
 curl http://localhost:8000/health
-# → {"status":"ok"}
 ```
 
-Open the interactive API docs at **http://localhost:8000/docs** 🎉
+Expected response:
 
-### Run locally with Minikube
+```json
+{"status": "ok"}
+```
+
+Open the Swagger docs at **http://localhost:8000/docs**.
+
+### Run locally with Minikube and Helm
 
 ```bash
 minikube start --driver=docker
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/pvc.yaml
-kubectl apply -f k8s/mongo-service.yaml
-kubectl apply -f k8s/mongo-deployment.yaml
-kubectl apply -f k8s/app-deployment.yaml
-kubectl apply -f k8s/app-service.yaml
-kubectl apply -f k8s/HPA.yaml
+minikube addons enable ingress
+
+helm install task-service ./task-service -n task-service --create-namespace
 
 kubectl get pods -n task-service
 kubectl get svc -n task-service
+kubectl get ingress -n task-service
 ```
 
-Then expose the app locally:
+Access the app through the ingress host:
+
+```bash
+echo "$(minikube ip) task-service.local" | sudo tee -a /etc/hosts
+curl http://task-service.local/health
+```
+
+You can also use port-forward for local debugging:
 
 ```bash
 kubectl port-forward -n task-service svc/app 8000:8000
@@ -133,13 +154,15 @@ curl http://localhost:8000/health
 ### Stop the stack
 
 ```bash
-docker compose down        # stop containers
+docker compose down        # stop local containers
 docker compose down -v     # stop containers and delete MongoDB data
 ```
 
 ---
 
 ## 📡 API Reference
+
+The service exposes a small CRUD API used to manage task records in MongoDB. The main purpose is to demonstrate container-based deployment and operational readiness rather than large business logic.
 
 | Method | Endpoint | Description | Success response |
 |:------:|----------|-------------|------------------|
