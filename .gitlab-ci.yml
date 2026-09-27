@@ -146,7 +146,8 @@ update-dev:
       fi
 
     - yq -i ".image.tag = \"$NEW_TAG\"" "$VALUES_FILE"
-    - git commit -am "deploy(dev): task-service $NEW_TAG [skip ci]"
+    # Single quotes stop YAML from reading "deploy(dev): ..." as a key: value
+    - 'git commit -am "deploy(dev): task-service $NEW_TAG [skip ci]"'
 
     # ci.skip stops the bot's commit from starting another pipeline.
     # If someone pushed to main meanwhile, rebase onto it and retry.
