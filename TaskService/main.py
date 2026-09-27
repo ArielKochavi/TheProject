@@ -24,6 +24,15 @@ def to_object_id(task_id: str):
 
 
 
+@app.get("/")
+def root():
+    return {
+        "service": "Task Service",
+        "status": "ok",
+        "endpoints": ["/health", "/tasks", "/docs"]
+    }
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
