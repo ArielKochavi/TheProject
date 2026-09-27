@@ -6,7 +6,7 @@ metadata:
   labels:
     app: app
 spec:
-  replicas: 1
+  # No "replicas" here: the HPA owns the replica count
   selector:
     matchLabels:
       app: app
@@ -23,3 +23,6 @@ spec:
           env:
             - name: MONGO_URL
               value: mongodb://mongo:27017
+          # The HPA measures CPU as a percentage of the request
+          resources:
+            {{ .Values.resources }}

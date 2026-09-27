@@ -4,8 +4,6 @@ kind: Ingress
 metadata:
   name: app-ingress
   namespace: {{ .Values.namespace.name }}
-  annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /
 spec:
   ingressClassName: {{ .Values.ingress.className | quote }}
   rules:

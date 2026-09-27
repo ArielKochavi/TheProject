@@ -7,6 +7,9 @@ metadata:
     app: mongo
 spec:
   replicas: 1
+  # The ReadWriteOnce volume can't be shared, so stop the old pod first
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: mongo
