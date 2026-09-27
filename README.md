@@ -9,6 +9,8 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?logo=kubernetes&logoColor=white)
+![Helm](https://img.shields.io/badge/Helm-0F1689?logo=helm&logoColor=white)
 ![Trivy](https://img.shields.io/badge/Scanned%20with-Trivy-1904DA?logo=aqua&logoColor=white)
 
 </div>
@@ -298,9 +300,3 @@ docker pull registry.gitlab.com/arielkochavii/theproject:latest
 | `27017` | MongoDB |
 
 ---
-
-<div align="center">
-
-Made with ❤️ by **Ariel Kochavi**
-
-</div>
