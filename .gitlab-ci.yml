@@ -131,7 +131,13 @@ update-dev:
     - chmod +x /usr/local/bin/yq
 
     # GITOPS_TOKEN: project access token with write_repository, set as a
-    # masked, protected CI/CD variable
+    # masked, protected CI/CD variable. Protected variables only reach
+    # pipelines on protected branches, so main must be protected.
+    - |
+      if [ -z "$GITOPS_TOKEN" ]; then
+        echo "GITOPS_TOKEN is empty: check the variable exists and main is a protected branch."
+        exit 1
+      fi
     - git clone "https://gitops-bot:$GITOPS_TOKEN@$CI_SERVER_HOST/$CI_PROJECT_PATH.git" repo
     - cd repo
     - git config user.name "GitOps Bot"
