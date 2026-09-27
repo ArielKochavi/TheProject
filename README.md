@@ -2,7 +2,7 @@
 
 # 📝 Task Service
 
-**A lightweight REST API for managing tasks, built with FastAPI and MongoDB, containerized with Docker.**
+**A lightweight REST API for managing tasks, built with FastAPI and MongoDB, containerized with Docker, and designed for local Kubernetes / Minikube deployment.**
 
 [![pipeline status](https://gitlab.com/ArielKochavii/theproject/badges/main/pipeline.svg)](https://gitlab.com/ArielKochavii/theproject/-/commits/main)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
@@ -35,8 +35,10 @@ Task Service is a simple CRUD microservice. You can create, read, update, and de
 **Features**
 
 - ⚡ **FastAPI**: fast, typed endpoints with auto-generated interactive docs
-- 🍃 **MongoDB** for persistent storage, backed by a Docker volume
-- 🐳 **Docker Compose**: brings up the whole stack with a single command
+- 🍃 **MongoDB** for persistent storage, backed by a Docker volume or Kubernetes PVC
+- 🐳 **Docker Compose**: brings up the stack locally with a single command
+- ☸️ **Kubernetes manifests** for namespace, persistent storage, MongoDB, app deployment, service discovery, and HPA
+- 🧪 **Minikube-ready deployment flow** for local cluster testing and SRE demos
 - ❤️ **Health check endpoint** for monitoring and CI
 - 🔒 **Trivy security scanning** of the Docker image on every pipeline
 - 🚀 **Automatic publishing** to the GitLab Container Registry on every push to `main`
@@ -60,6 +62,14 @@ flowchart LR
 TheProject/
 ├── .gitlab-ci.yml          # CI/CD: build → test → scan → publish
 ├── docker-compose.yml      # task-service + mongo stack
+├── k8s/                    # Kubernetes manifests for local cluster deployment
+│   ├── namespace.yaml
+│   ├── pvc.yaml
+│   ├── mongo-service.yaml
+│   ├── mongo-deployment.yaml
+│   ├── app-service.yaml
+│   ├── app-deployment.yaml
+│   └── HPA.yaml
 ├── README.md
 └── TaskService/
     ├── Dockerfile          # python:3.12-slim image running uvicorn
@@ -77,8 +87,10 @@ TheProject/
 ### Prerequisites
 
 - [Docker](https://docs.docker.com/get-docker/) with Docker Compose v2
+- [Minikube](https://minikube.sigs.k8s.io/docs/start/) for local Kubernetes testing
+- [kubectl](https://kubernetes.io/docs/tasks/tools/) for interacting with the cluster
 
-### Run the stack
+### Run the stack with Docker Compose
 
 ```bash
 # Clone the repository
@@ -94,6 +106,29 @@ curl http://localhost:8000/health
 ```
 
 Open the interactive API docs at **http://localhost:8000/docs** 🎉
+
+### Run locally with Minikube
+
+```bash
+minikube start --driver=docker
+kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/pvc.yaml
+kubectl apply -f k8s/mongo-service.yaml
+kubectl apply -f k8s/mongo-deployment.yaml
+kubectl apply -f k8s/app-deployment.yaml
+kubectl apply -f k8s/app-service.yaml
+kubectl apply -f k8s/HPA.yaml
+
+kubectl get pods -n task-service
+kubectl get svc -n task-service
+```
+
+Then expose the app locally:
+
+```bash
+kubectl port-forward -n task-service svc/app 8000:8000
+curl http://localhost:8000/health
+```
 
 ### Stop the stack
 
