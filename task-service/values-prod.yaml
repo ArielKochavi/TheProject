@@ -1,0 +1,10 @@
+# Prod environment, deployed by Argo CD (argocd/task-service-prod.yaml).
+# To promote a release, copy the image.tag that is running in dev into this
+# file in a merge request. Rolling back is a git revert of that change.
+
+ingress:
+  host: task-service.local
+
+image:
+  tag: sha-8c9e0105
+  pullPolicy: IfNotPresent

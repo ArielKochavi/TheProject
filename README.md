@@ -12,6 +12,7 @@
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?logo=kubernetes&logoColor=white)
 ![Helm](https://img.shields.io/badge/Helm-0F1689?logo=helm&logoColor=white)
 ![Trivy](https://img.shields.io/badge/Scanned%20with-Trivy-1904DA?logo=aqua&logoColor=white)
+![Argo CD](https://img.shields.io/badge/GitOps-Argo%20CD-EF7B4D?logo=argo&logoColor=white)
 
 </div>
 
@@ -26,6 +27,7 @@
 - [API Reference](#-api-reference)
 - [Running Tests](#-running-tests)
 - [CI/CD Pipeline](#-cicd-pipeline)
+- [GitOps with Argo CD](#-gitops-with-argo-cd)
 - [Configuration](#%EF%B8%8F-configuration)
 
 ---
@@ -42,6 +44,7 @@ It demonstrates the key pieces of a modern SRE/DevOps workflow:
 - autoscaling with HPA
 - health checking and basic monitoring signals
 - CI/CD automation with GitLab
+- GitOps delivery with Argo CD, with separate dev and prod environments
 
 **Features**
 
@@ -54,6 +57,7 @@ It demonstrates the key pieces of a modern SRE/DevOps workflow:
 - ❤️ **Health endpoint** for service checks and automation
 - 🔒 **Trivy security scanning** in the CI pipeline
 - 🚀 **Container publishing** to the GitLab registry on `main`
+- 🐙 **GitOps with Argo CD**: every build on `main` rolls out to dev automatically; prod is promoted by merge request
 
 ---
 
@@ -74,13 +78,17 @@ flowchart LR
 
 ```
 TheProject/
-├── .gitlab-ci.yml          # CI/CD: build → test → scan → publish
+├── .gitlab-ci.yml          # CI/CD: build → test → scan → publish → deploy
 ├── docker-compose.yml      # local Docker Compose stack
+├── argocd/                 # Argo CD Applications, one per environment
+│   ├── task-service-dev.yaml
+│   └── task-service-prod.yaml
 ├── task-service/           # Helm chart for Kubernetes deployment
 │   ├── Chart.yaml
-│   ├── values.yaml
+│   ├── values.yaml         # defaults
+│   ├── values-dev.yaml     # dev overrides; image tag updated by CI
+│   ├── values-prod.yaml    # prod overrides; image tag promoted by MR
 │   └── templates/
-│       ├── namespace.yaml
 │       ├── pvc.yaml
 │       ├── mongo-service.yaml
 │       ├── mongo-deployment.yaml
@@ -266,14 +274,17 @@ The GitLab pipeline (`.gitlab-ci.yml`) runs on **every push to `main`** and on *
 
 ```mermaid
 flowchart LR
-    A[🔨 Build<br/>docker compose build] --> B[▶️ Start<br/>docker compose up]
+    A[🔨 Build<br/>candidate image] --> B[▶️ Start<br/>docker compose up]
     B --> C[❤️ Health check<br/>/health]
     C --> D[🧪 Tests<br/>pytest]
     D --> E[🔒 Trivy scan<br/>CRITICAL, HIGH]
     E --> F{Push to main?}
     F -->|yes| G[📦 Publish to<br/>GitLab Registry]
+    G --> I[🐙 Deploy<br/>commit tag to values-dev.yaml]
     F -->|no, MR| H[✅ Done]
 ```
+
+The image is built once, as a candidate tagged with the commit SHA. Every later job uses that same image, so the image that gets published is exactly the one that was tested and scanned.
 
 On a push to `main`, the image is published to the project's Container Registry with two tags:
 
@@ -284,6 +295,84 @@ On a push to `main`, the image is published to the project's Container Registry 
 
 ```bash
 docker pull registry.gitlab.com/arielkochavii/theproject:latest
+```
+
+---
+
+## 🐙 GitOps with Argo CD
+
+The Git repository is the single source of truth for what runs in the cluster. The pipeline never runs `kubectl` or `helm` against the cluster and holds no cluster credentials. It only commits to Git, and Argo CD, running inside the cluster, applies whatever Git says.
+
+```mermaid
+flowchart LR
+    Dev([👩‍💻 Push to main]) --> CI[GitLab CI<br/>build · test · scan · publish]
+    CI -->|commits sha tag| DevValues[values-dev.yaml]
+    MR([🔀 Merge request]) -->|copies tag| ProdValues[values-prod.yaml]
+    DevValues --> Argo{{🐙 Argo CD}}
+    ProdValues --> Argo
+    Argo -->|auto sync| NsDev[namespace<br/>task-service-dev]
+    Argo -->|auto sync| NsProd[namespace<br/>task-service]
+```
+
+| Environment | Namespace | Host | How it's updated |
+|-------------|-----------|------|------------------|
+| dev | `task-service-dev` | `task-service-dev.local` | Automatically: the `update-dev` CI job commits the new `sha-<commit>` tag after every successful pipeline on `main` |
+| prod | `task-service` | `task-service.local` | By merge request: copy the tag running in dev into `values-prod.yaml` |
+
+Both environments deploy the same Helm chart. Each `values-<env>.yaml` holds only what differs from `values.yaml`: the image tag, replica limits, ingress host, and storage size. Images are always deployed by an immutable `sha-` tag, never `latest`, so every environment's version is recorded in Git.
+
+**Rolling back** means running `git revert` on the commit that changed the tag. Argo CD then syncs the cluster back to the previous version.
+
+**Manual changes don't last.** Both Applications have `selfHeal` enabled, so if someone runs `kubectl edit` in the cluster, Argo CD puts it back to what Git says. They also have `prune` enabled, so a resource deleted from Git is deleted from the cluster.
+
+### Set up Argo CD on Minikube
+
+```bash
+minikube start --driver=docker
+minikube addons enable ingress
+minikube addons enable metrics-server   # needed by the HPA
+
+kubectl create namespace argocd
+kubectl apply -n argocd --server-side -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+kubectl wait -n argocd --for=condition=available deployment --all --timeout=300s
+
+# Register the dev and prod Applications
+kubectl apply -f argocd/
+```
+
+Open the Argo CD UI:
+
+```bash
+kubectl port-forward -n argocd svc/argocd-server 8080:443
+# user: admin, password:
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+```
+
+Reach both environments through the ingress:
+
+```bash
+echo "$(minikube ip) task-service.local task-service-dev.local" | sudo tee -a /etc/hosts
+curl http://task-service-dev.local/health
+curl http://task-service.local/health
+```
+
+### CI setup for the dev deploy job
+
+The `update-dev` job pushes to `main`, so it needs a token with write access:
+
+1. **Settings → Access tokens:** create a project access token with the `Maintainer` role and the `write_repository` scope.
+2. **Settings → CI/CD → Variables:** add it as `GITOPS_TOKEN`, with **Masked** and **Protected** selected.
+
+The job pushes with `-o ci.skip`, so its own commit doesn't start another pipeline. If pipelines overlap, it never replaces a newer image tag with an older one.
+
+### Promote to prod
+
+```bash
+git switch -c promote-prod
+TAG=$(yq '.image.tag' task-service/values-dev.yaml)
+yq -i ".image.tag = \"$TAG\"" task-service/values-prod.yaml
+git commit -am "deploy(prod): task-service $TAG"
+git push -u origin promote-prod   # then open a merge request
 ```
 
 ---

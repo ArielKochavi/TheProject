@@ -1,9 +1,12 @@
-# Pipeline: build -> test -> scan -> publish
+# Pipeline: build -> test -> scan -> publish -> deploy
 #
 # The build job builds the image once and pushes it to the registry as a
 # "candidate" ($CI_REGISTRY_IMAGE/candidate:<commit sha>). The later jobs pull
 # that exact image, so the image that is published is the one that was tested
 # and scanned.
+#
+# The pipeline never talks to the cluster. The deploy job only commits the new
+# image tag to task-service/values-dev.yaml; Argo CD sees the commit and syncs.
 
 # Run on pushes to main and on merge requests targeting main
 workflow:
@@ -16,6 +19,7 @@ stages:
   - test
   - scan
   - publish
+  - deploy
 
 variables:
   CANDIDATE_IMAGE: $CI_REGISTRY_IMAGE/candidate:$CI_COMMIT_SHA
@@ -105,3 +109,53 @@ publish:
     - docker tag "$CANDIDATE_IMAGE" "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
     - docker push "$CI_REGISTRY_IMAGE:latest"
     - docker push "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
+
+
+update-dev:
+  stage: deploy
+  image: alpine:3.20
+  rules:
+    # Push events only, never merge requests
+    - if: $CI_PIPELINE_SOURCE == "push"
+  # Only one pipeline at a time may push a tag change to main
+  resource_group: gitops-dev
+  variables:
+    # The job clones main itself, with a token that can push
+    GIT_STRATEGY: none
+    VALUES_FILE: task-service/values-dev.yaml
+    NEW_TAG: sha-$CI_COMMIT_SHORT_SHA
+    YQ_VERSION: v4.44.3
+  script:
+    - apk add --no-cache git
+    - wget -qO /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/$YQ_VERSION/yq_linux_amd64"
+    - chmod +x /usr/local/bin/yq
+
+    # GITOPS_TOKEN: project access token with write_repository, set as a
+    # masked, protected CI/CD variable
+    - git clone "https://gitops-bot:$GITOPS_TOKEN@$CI_SERVER_HOST/$CI_PROJECT_PATH.git" repo
+    - cd repo
+    - git config user.name "GitOps Bot"
+    - git config user.email "gitops-bot@noreply.$CI_SERVER_HOST"
+
+    # If pipelines overlap, never replace a newer image with an older one
+    - |
+      CURRENT_TAG=$(yq '.image.tag' "$VALUES_FILE")
+      if git merge-base --is-ancestor "$CI_COMMIT_SHA" "${CURRENT_TAG#sha-}" 2>/dev/null; then
+        echo "Dev already runs $CURRENT_TAG, which includes this commit. Nothing to do."
+        exit 0
+      fi
+
+    - yq -i ".image.tag = \"$NEW_TAG\"" "$VALUES_FILE"
+    - git commit -am "deploy(dev): task-service $NEW_TAG [skip ci]"
+
+    # ci.skip stops the bot's commit from starting another pipeline.
+    # If someone pushed to main meanwhile, rebase onto it and retry.
+    - |
+      for attempt in 1 2 3; do
+        git push -o ci.skip origin HEAD:main && exit 0
+        git pull --rebase origin main
+      done
+      exit 1
+  environment:
+    name: dev
+    url: http://task-service-dev.local

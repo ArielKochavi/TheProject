@@ -1,0 +1,13 @@
+# Dev environment, deployed by Argo CD (argocd/task-service-dev.yaml).
+# CI updates image.tag automatically after every successful pipeline on main,
+# using yq, which drops blank lines; keeping none here keeps its diffs small.
+hpa:
+  minReplicas: 1
+  maxReplicas: 3
+ingress:
+  host: task-service-dev.local
+image:
+  tag: sha-8c9e0105
+  pullPolicy: IfNotPresent
+mongo:
+  storage: 1Gi

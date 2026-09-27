@@ -2,9 +2,6 @@ hpa:
   minReplicas: 2
   maxReplicas: 5
 
-namespace:
-  name: task-service
-
 ingress:
   enabled: true
   className: nginx
@@ -12,8 +9,10 @@ ingress:
 
 image:
   repository: registry.gitlab.com/arielkochavii/theproject
+  # "latest" is only the default for a manual helm install; the Argo CD
+  # environments pin an immutable sha-<commit> tag in values-<env>.yaml
   tag: latest
-  pullPolicy: IfNotPresent
+  pullPolicy: Always
 
 service:
   type: ClusterIP
