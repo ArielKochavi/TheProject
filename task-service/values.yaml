@@ -32,6 +32,11 @@ mongo:
 
 grafana:
   host: grafana.local
+  smtp:
+    enabled: true
+    host: smtp.gmail.com:587
+    fromAddress: you@gmail.com
+
 
 prometheus:
   host: prometheus.local
