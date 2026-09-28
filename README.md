@@ -13,6 +13,8 @@
 ![Helm](https://img.shields.io/badge/Helm-0F1689?logo=helm&logoColor=white)
 ![Trivy](https://img.shields.io/badge/Scanned%20with-Trivy-1904DA?logo=aqua&logoColor=white)
 ![Argo CD](https://img.shields.io/badge/GitOps-Argo%20CD-EF7B4D?logo=argo&logoColor=white)
+![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?logo=prometheus&logoColor=white)
+![Grafana](https://img.shields.io/badge/Grafana-F46800?logo=grafana&logoColor=white)
 
 </div>
 
@@ -26,6 +28,7 @@
 - [Getting Started](#-getting-started)
 - [API Reference](#-api-reference)
 - [Running Tests](#-running-tests)
+- [Monitoring](#-monitoring)
 - [CI/CD Pipeline](#-cicd-pipeline)
 - [GitOps with Argo CD](#-gitops-with-argo-cd)
 - [Configuration](#%EF%B8%8F-configuration)
@@ -42,7 +45,7 @@ It demonstrates the key pieces of a modern SRE/DevOps workflow:
 - persistent storage for stateful services
 - service discovery and networking inside a cluster
 - autoscaling with HPA
-- health checking and basic monitoring signals
+- health checking and metrics collection with Prometheus and Grafana
 - CI/CD automation with GitLab
 - GitOps delivery with Argo CD, with separate dev and prod environments
 
@@ -55,6 +58,8 @@ It demonstrates the key pieces of a modern SRE/DevOps workflow:
 - 🧪 **Minikube-ready deployment flow** for local cluster validation
 - 🌐 **Ingress** for HTTP routing and external access inside the cluster
 - ❤️ **Health endpoint** for service checks and automation
+- 📊 **Prometheus metrics** on `/metrics` (request count, latency, status codes), scraped from every app pod
+- 📈 **Prometheus and Grafana** deployed by the same Helm chart, each with its own ingress host
 - 🔒 **Trivy security scanning** in the CI pipeline
 - 🚀 **Container publishing** to the GitLab registry on `main`
 - 🐙 **GitOps with Argo CD**: every build on `main` rolls out to dev automatically; prod is promoted by merge request
@@ -70,7 +75,11 @@ flowchart LR
     Service --> API[⚡ FastAPI<br/>task-service]
     API -->|pymongo :27017| DB[(🍃 MongoDB<br/>task_database.tasks)]
     DB --- Vol[[💾 PVC /data/db]]
+    Prom[📊 Prometheus<br/>prometheus.local] -->|scrapes /metrics<br/>on every app pod| API
+    Grafana[📈 Grafana<br/>grafana.local] -->|queries| Prom
 ```
+
+Prometheus finds the app pods through the Kubernetes API, so when the HPA adds or removes pods, the list of scrape targets follows automatically.
 
 ---
 
@@ -89,19 +98,19 @@ TheProject/
 │   ├── values-dev.yaml     # dev overrides; image tag updated by CI
 │   ├── values-prod.yaml    # prod overrides; image tag promoted by MR
 │   └── templates/
-│       ├── pvc.yaml
-│       ├── mongo-service.yaml
-│       ├── mongo-deployment.yaml
-│       ├── app-service.yaml
-│       ├── app-deployment.yaml
-│       ├── HPA.yaml
-│       └── ingress.yaml
+│       ├── app-deployment.yaml, app-service.yaml, HPA.yaml, ingress.yaml
+│       ├── mongo-deployment.yaml, mongo-service.yaml, pvc.yaml
+│       ├── prometheus-deployment.yaml, prometheus-service.yaml, prometheus-ingress.yaml
+│       ├── prometheus-configmap.yaml   # scrape config: what Prometheus monitors
+│       ├── prometheus-rbac.yaml        # lets Prometheus list pods in its namespace
+│       └── grafana-deployment.yaml, grafana-service.yaml, grafana-ingress.yaml, pvcgrafana.yaml
+├── k8s/                    # older plain manifests, kept for reference; the Helm chart replaces them
 ├── README.md
 └── TaskService/
     ├── Dockerfile          # python:3.12-slim image running uvicorn
     ├── .dockerignore
-    ├── requirements.txt    # fastapi, pydantic, pymongo, uvicorn, pytest, httpx
-    ├── main.py             # API routes and MongoDB connection
+    ├── requirements.txt    # fastapi, pydantic, pymongo, uvicorn, prometheus-fastapi-instrumentator, pytest, httpx
+    ├── main.py             # API routes, MongoDB connection, /metrics
     └── tests/
         └── test_api.py     # pytest suite
 ```
@@ -147,12 +156,16 @@ kubectl get svc -n task-service
 kubectl get ingress -n task-service
 ```
 
-Access the app through the ingress host:
+Access the app, Prometheus and Grafana through their ingress hosts. The ingress controller is always listening on the Minikube IP, so no port-forward is needed; `/etc/hosts` only has to map the names to that IP once:
 
 ```bash
-echo "$(minikube ip) task-service.local" | sudo tee -a /etc/hosts
+echo "$(minikube ip) task-service.local prometheus.local grafana.local" | sudo tee -a /etc/hosts
 curl http://task-service.local/health
+curl http://prometheus.local/-/ready
 ```
+
+> [!NOTE]
+> A manual `helm install` and the Argo CD prod environment use the same hosts. The nginx ingress controller rejects a second Ingress for a host that is already taken, so run one or the other, not both. With Argo CD, use `helm uninstall task-service` to remove the manual release.
 
 You can also use port-forward for local debugging:
 
@@ -176,7 +189,9 @@ The service exposes a small CRUD API used to manage task records in MongoDB. The
 
 | Method | Endpoint | Description | Success response |
 |:------:|----------|-------------|------------------|
+| ![GET](https://img.shields.io/badge/GET-2E7D32) | `/` | Service info and endpoint list | `{"service": "Task Service", ...}` |
 | ![GET](https://img.shields.io/badge/GET-2E7D32) | `/health` | Service health check | `{"status": "ok"}` |
+| ![GET](https://img.shields.io/badge/GET-2E7D32) | `/metrics` | Prometheus metrics | Prometheus text format |
 | ![POST](https://img.shields.io/badge/POST-1565C0) | `/tasks` | Create a new task | The created task with its `id` |
 | ![GET](https://img.shields.io/badge/GET-2E7D32) | `/tasks` | List all tasks | `{"tasks": [...]}` |
 | ![GET](https://img.shields.io/badge/GET-2E7D32) | `/tasks/{task_id}` | Get a single task | The task |
@@ -259,12 +274,51 @@ curl -X DELETE http://localhost:8000/tasks/66f5a1c2e4b0a1b2c3d4e5f6
 
 ## 🧪 Running Tests
 
-The tests use `pytest` with FastAPI's `TestClient` and cover the health check, every CRUD endpoint, validation errors, and 400/404 handling. They talk to the real MongoDB container (each test cleans up the tasks it creates), so run them inside the service container:
+The tests use `pytest` with FastAPI's `TestClient` and cover the health check, the `/metrics` endpoint, every CRUD endpoint, validation errors, and 400/404 handling. They talk to the real MongoDB container (each test cleans up the tasks it creates), so run them inside the service container:
 
 ```bash
 docker compose up -d
 docker compose exec -T task-service pytest -v
 ```
+
+### Editor setup
+
+For import resolution and autocomplete in VS Code, install the dependencies into a local virtual environment and select `./.venv/bin/python` as the interpreter (**Python: Select Interpreter**):
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r TaskService/requirements.txt
+```
+
+`.venv/` is git-ignored. The tests that count still run inside the container.
+
+---
+
+## 📊 Monitoring
+
+The Helm chart deploys Prometheus and Grafana next to the app, in the same namespace.
+
+| Tool | Host (prod) | Host (dev) | Port |
+|------|-------------|------------|------|
+| Prometheus | `prometheus.local` | `prometheus-dev.local` | `9090` |
+| Grafana | `grafana.local` | `grafana-dev.local` | `3000` |
+
+**Metrics from the app.** [`prometheus-fastapi-instrumentator`](https://github.com/trallnag/prometheus-fastapi-instrumentator) exposes `/metrics` with request count, latency histograms and status codes per endpoint, for example `http_requests_total{handler="/tasks",method="GET",status="2xx"}`.
+
+**What Prometheus scrapes.** The scrape config lives in the `prometheus-config` ConfigMap ([`prometheus-configmap.yaml`](task-service/templates/prometheus-configmap.yaml)):
+
+| Job | Target | How it's found |
+|-----|--------|----------------|
+| `prometheus` | Prometheus itself | static, `localhost:9090` |
+| `task-service` | every pod labelled `app: app` | Kubernetes pod discovery in the release namespace |
+
+The app runs 2–5 replicas under the HPA, so Prometheus scrapes each pod directly instead of the Service, which would hit a random pod on every scrape. Pod discovery needs read access to the Kubernetes API: [`prometheus-rbac.yaml`](task-service/templates/prometheus-rbac.yaml) gives Prometheus a ServiceAccount with a Role that can only `get`, `list` and `watch` pods in its own namespace.
+
+Changing the ConfigMap restarts Prometheus automatically: the Deployment carries a checksum of the config, so a new config means a new pod.
+
+**Checking it works.** Open `http://prometheus.local/targets`: every app pod should be listed under `task-service` as **UP**.
+
+**Grafana.** Log in at `http://grafana.local` (first login `admin` / `admin`) and add a Prometheus data source with the URL `http://prometheus:9090`.
 
 ---
 
@@ -316,10 +370,10 @@ flowchart LR
 
 | Environment | Namespace | Host | How it's updated |
 |-------------|-----------|------|------------------|
-| dev | `task-service-dev` | `task-service-dev.local` | Automatically: the `update-dev` CI job commits the new `sha-<commit>` tag after every successful pipeline on `main` |
-| prod | `task-service` | `task-service.local` | By merge request: copy the tag running in dev into `values-prod.yaml` |
+| dev | `task-service-dev` | `task-service-dev.local`, `prometheus-dev.local`, `grafana-dev.local` | Automatically: the `update-dev` CI job commits the new `sha-<commit>` tag after every successful pipeline on `main` |
+| prod | `task-service` | `task-service.local`, `prometheus.local`, `grafana.local` | By merge request: copy the tag running in dev into `values-prod.yaml` |
 
-Both environments deploy the same Helm chart. Each `values-<env>.yaml` holds only what differs from `values.yaml`: the image tag, replica limits, ingress host, and storage size. Images are always deployed by an immutable `sha-` tag, never `latest`, so every environment's version is recorded in Git.
+Both environments deploy the same Helm chart. Each `values-<env>.yaml` holds only what differs from `values.yaml`: the image tag, replica limits, ingress hosts, and storage size. Dev and prod run in the same cluster, so every host in dev ends in `-dev.local`; two Ingresses can't share a host. Images are always deployed by an immutable `sha-` tag, never `latest`, so every environment's version is recorded in Git.
 
 **Rolling back** means running `git revert` on the commit that changed the tag. Argo CD then syncs the cluster back to the previous version.
 
@@ -332,13 +386,35 @@ minikube start --driver=docker
 minikube addons enable ingress
 minikube addons enable metrics-server   # needed by the HPA
 
-kubectl create namespace argocd
-kubectl apply -n argocd --server-side -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-kubectl wait -n argocd --for=condition=available deployment --all --timeout=300s
+# Install Argo CD with its Helm chart
+helm repo add argo https://argoproj.github.io/argo-helm
+helm repo update
+helm install argocd argo/argo-cd --version 10.9.2 -n argocd --create-namespace --wait
 
 # Register the dev and prod Applications
 kubectl apply -f argocd/
 ```
+
+<details>
+<summary><b>Moving from a <code>kubectl apply</code> install to Helm</b></summary>
+
+An older `kubectl apply` install leaves cluster-wide objects behind (the Argo CD CRDs, ClusterRoles and ClusterRoleBindings), and Helm refuses to install over objects it doesn't own. Hand them to the new release, then install with `--force-conflicts` so Helm takes over the fields the old install set:
+
+```bash
+for r in $(kubectl get crd -o name | grep argoproj) \
+         $(kubectl get clusterrole,clusterrolebinding -l app.kubernetes.io/part-of=argocd -o name); do
+  kubectl label $r app.kubernetes.io/managed-by=Helm --overwrite
+  kubectl annotate $r meta.helm.sh/release-name=argocd meta.helm.sh/release-namespace=argocd --overwrite
+done
+helm upgrade --install argocd argo/argo-cd --version 10.9.2 -n argocd --create-namespace --force-conflicts --wait
+```
+
+If the `argocd` namespace was deleted while Applications still existed, it gets stuck in `Terminating`: the Applications' finalizer can only be cleared by the Argo CD controller, which is already gone. Remove the finalizers by hand and the namespace finishes deleting:
+
+```bash
+kubectl patch application <name> -n argocd --type=merge -p '{"metadata":{"finalizers":null}}'
+```
+</details>
 
 Open the Argo CD UI:
 
@@ -351,7 +427,8 @@ kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.pas
 Reach both environments through the ingress:
 
 ```bash
-echo "$(minikube ip) task-service.local task-service-dev.local" | sudo tee -a /etc/hosts
+echo "$(minikube ip) task-service.local prometheus.local grafana.local" | sudo tee -a /etc/hosts
+echo "$(minikube ip) task-service-dev.local prometheus-dev.local grafana-dev.local" | sudo tee -a /etc/hosts
 curl http://task-service-dev.local/health
 curl http://task-service.local/health
 ```
@@ -360,10 +437,18 @@ curl http://task-service.local/health
 
 The `update-dev` job pushes to `main`, so it needs a token with write access:
 
-1. **Settings → Access tokens:** create a project access token with the `Maintainer` role and the `write_repository` scope.
-2. **Settings → CI/CD → Variables:** add it as `GITOPS_TOKEN`, with **Masked** and **Protected** selected.
+1. **Settings → Access tokens:** create a project access token with the `Maintainer` role and the `write_repository` scope. Copy it; GitLab shows it only once.
+2. **Settings → CI/CD → Variables:** add it as `GITOPS_TOKEN`, with **Masked** and **Protected** selected and the environment scope left at **All (default)**.
+3. **Settings → Repository → Protected branches:** `main` must be protected, and **Allowed to push and merge** must include **Maintainers**.
 
 The job pushes with `-o ci.skip`, so its own commit doesn't start another pipeline. If pipelines overlap, it never replaces a newer image tag with an older one.
+
+A failed `update-dev` job leaves `values-dev.yaml` untouched, so dev keeps running the previous image. After fixing the cause, **Retry** the job; a retried job reads the current variables, so no new commit is needed.
+
+| Error in the `update-dev` log | Cause | Fix |
+|-------------------------------|-------|-----|
+| `GITOPS_TOKEN is empty` | The variable is missing, is scoped to another environment, or is Protected while `main` isn't a protected branch | Check steps 2 and 3 above |
+| `You are not allowed to upload code` (403) | The token can read but not push to `main` | Allow **Maintainers** to push to `main`, and make sure the token has the `Maintainer` role and the `write_repository` scope. A token's role and scopes can't be edited, so create a new one and update the variable |
 
 ### Promote to prod
 
@@ -387,5 +472,7 @@ git push -u origin promote-prod   # then open a merge request
 |------|---------|
 | `8000` | Task Service API |
 | `27017` | MongoDB |
+| `9090` | Prometheus |
+| `3000` | Grafana |
 
 ---
