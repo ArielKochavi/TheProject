@@ -34,3 +34,7 @@ trivy-report.json
 
 
 helm
+
+.venv
+
+.vscode
