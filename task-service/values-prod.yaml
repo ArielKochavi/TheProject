@@ -6,5 +6,5 @@ ingress:
   host: task-service.local
 
 image:
-  tag: sha-8c9e0105
+  tag: sha-0929a1aa
   pullPolicy: IfNotPresent
