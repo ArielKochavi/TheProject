@@ -37,6 +37,7 @@
 
 ## ✨ Overview
 
+
 This project is a small but practical DevOps portfolio project: a FastAPI task service backed by MongoDB, deployed both with Docker Compose and with Kubernetes manifests for local Minikube testing.
 
 It demonstrates the key pieces of a modern SRE/DevOps workflow:
