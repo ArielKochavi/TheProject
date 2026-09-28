@@ -7,7 +7,7 @@ hpa:
 ingress:
   host: task-service-dev.local
 image:
-  tag: sha-f6de7730
+  tag: sha-0929a1aa
   pullPolicy: IfNotPresent
 mongo:
   storage: 1Gi
