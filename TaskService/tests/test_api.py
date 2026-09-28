@@ -27,6 +27,15 @@ def test_health():
     assert response.json() == {"status": "ok"}
 
 
+def test_metrics():
+    client.get("/health")
+
+    response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert 'handler="/health"' in response.text
+
+
 def test_create_task():
     task = create_task("Write tests", "Cover the CRUD endpoints")
 

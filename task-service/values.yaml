@@ -29,3 +29,9 @@ resources:
 mongo:
   image: mongo:7.0
   storage: 5Gi
+
+grafana:
+  host: grafana.local
+
+prometheus:
+  host: prometheus.local

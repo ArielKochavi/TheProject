@@ -1,9 +1,14 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from pymongo import MongoClient
+from pymongo import MongoClient
 from bson import ObjectId
+from prometheus_fastapi_instrumentator import Instrumentator
 import os
 app = FastAPI()
+
+# Exposes request count, latency and status codes on /metrics for Prometheus
+Instrumentator().instrument(app).expose(app)
 
 mongo_url = os.getenv("MONGO_URL", "mongodb://localhost:27017")
 client = MongoClient(mongo_url)

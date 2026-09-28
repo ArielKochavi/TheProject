@@ -11,3 +11,7 @@ image:
   pullPolicy: IfNotPresent
 mongo:
   storage: 1Gi
+grafana:
+  host: grafana-dev.local
+prometheus:
+  host: prometheus-dev.local

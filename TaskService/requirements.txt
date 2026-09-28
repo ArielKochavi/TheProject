@@ -2,5 +2,6 @@ fastapi
 pydantic
 pymongo
 uvicorn
+prometheus-fastapi-instrumentator
 pytest
 httpx
