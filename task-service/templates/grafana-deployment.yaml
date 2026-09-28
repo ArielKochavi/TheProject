@@ -27,22 +27,6 @@ spec:
             - name: grafana-data
               mountPath: /data/db
                 {{- if .Values.grafana.smtp.enabled }}
-          env:
-            - name: GF_SMTP_ENABLED
-              value: "true"
-            - name: GF_SMTP_HOST
-              value: {{ .Values.grafana.smtp.host | quote }}
-            - name: GF_SMTP_FROM_ADDRESS
-              value: {{ .Values.grafana.smtp.fromAddress | quote }}
-            - name: GF_SMTP_FROM_NAME
-              value: Grafana
-            - name: GF_SMTP_USER
-              valueFrom:
-                secretKeyRef: { name: grafana-smtp, key: user }
-            - name: GF_SMTP_PASSWORD
-              valueFrom:
-                secretKeyRef: { name: grafana-smtp, key: password }
-          {{- end }}
 
       volumes:
         - name: grafana-data
