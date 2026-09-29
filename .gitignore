@@ -31,10 +31,16 @@ data/
 #trivy
 
 trivy-report.json
-
+.trivyignore
 
 helm
 
 .venv
-
+.terraform/
 .vscode
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars

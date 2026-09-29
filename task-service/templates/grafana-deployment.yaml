@@ -25,8 +25,7 @@ spec:
             - containerPort: 3000
           volumeMounts:
             - name: grafana-data
-              mountPath: /data/db
-                {{- if .Values.grafana.smtp.enabled }}
+              mountPath: /var/lib/grafana
 
       volumes:
         - name: grafana-data
