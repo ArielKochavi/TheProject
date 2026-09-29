@@ -23,6 +23,26 @@ spec:
           image: {{ .Values.mongo.image }}
           ports:
             - containerPort: 27017
+          startupProbe:
+            exec:
+              command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 30
+          # Only send traffic once Mongo actually answers queries
+          readinessProbe:
+            exec:
+              command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Cheap check: restart only if the process stopped listening
+          livenessProbe:
+            tcpSocket:
+              port: 27017
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
           volumeMounts:
             - name: mongo-data
               mountPath: /data/db
