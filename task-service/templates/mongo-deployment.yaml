@@ -21,6 +21,9 @@ spec:
       containers:
         - name: mongo
           image: {{ .Values.mongo.image }}
+
+          resources:
+               {{- toYaml .Values.mongo.resources | nindent 12 }}
           ports:
             - containerPort: 27017
           startupProbe:
@@ -29,7 +32,6 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 5
             failureThreshold: 30
-          # Only send traffic once Mongo actually answers queries
           readinessProbe:
             exec:
               command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]

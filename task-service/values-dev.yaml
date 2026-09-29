@@ -11,6 +11,10 @@ image:
   pullPolicy: IfNotPresent
 mongo:
   storage: 1Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
 grafana:
   host: grafana-dev.local
 prometheus:
