@@ -33,7 +33,7 @@ data/
 trivy-report.json
 .trivyignore
 
-helm
+helm.exe
 
 .venv
 .terraform/
